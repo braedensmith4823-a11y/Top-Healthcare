@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Healthcare Companies Financial Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Slate & Amber -->
+    <!-- Application Structure Plan: A dashboard-style SPA. A left-side navigation panel allows users to select a company, sort the list by different financial metrics (Rank, Revenue, Assets, Market Cap), and filter by business model. The main content area features an interactive bar chart at the top, which updates based on user selections, and a detailed information panel below it. This panel displays either an overview or the specific profile of a selected company. This structure was chosen to facilitate easy comparison and deep-dives, allowing users to fluidly move between a high-level overview and specific company details, which is more intuitive than a linear report format. -->
+    <!-- Visualization & Content Choices: 
+        - Report Info: Company Rankings & Financials (Revenue, Assets, Market Cap). Goal: Compare. Viz/Method: Interactive horizontal bar chart (Chart.js on Canvas). Interaction: Users can click chart bars to select a company, and use sort/filter controls to dynamically update the chart's data and order. Justification: A horizontal bar chart is ideal for comparing discrete items with long labels (company names). The interactivity transforms passive data consumption into active exploration.
+        - Report Info: Company Profiles & Analysis. Goal: Inform. Viz/Method: Dynamically updated HTML content blocks styled with Tailwind CSS. Key metrics are presented in "stat cards" for quick recognition. Interaction: Content changes based on user selection from the nav list or chart. Justification: Presents detailed text and data in a structured, digestible format that is contextually linked to the user's current focus.
+        - Report Info: Business Model Trends (Distributors vs. Biopharma etc.). Goal: Organize/Relate. Viz/Method: Filter buttons (HTML/JS). Interaction: Clicking a business model filter redraws the chart and list to show only relevant companies. Justification: This directly operationalizes the analytical insights from the report, allowing users to discover the noted trends for themselves.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 400px;
+            max-height: 50vh;
+        }
+        .active-filter, .active-sort {
+            background-color: #1e293b;
+            color: #ffffff;
+        }
+        .nav-item:hover {
+            background-color: #f1f5f9;
+        }
+        .nav-item.active {
+            background-color: #e2e8f0;
+            border-left: 4px solid #1e293b;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <div id="app" class="min-h-screen flex flex-col">
+        <header class="bg-white shadow-sm sticky top-0 z-20">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+                <h1 class="text-2xl font-bold text-slate-900">Healthcare's Financial Giants: An Interactive Analysis</h1>
+                <p class="text-sm text-slate-500 mt-1">An exploration of the top 10 healthcare companies, ranked by an equal weighting of 2023 revenue and total assets.</p>
+            </div>
+        </header>
+
+        <main class="flex-grow max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+            <div class="flex flex-col lg:flex-row gap-8">
+                
+                <aside class="w-full lg:w-1/3 xl:w-1/4 flex-shrink-0">
+                    <div class="bg-white p-4 rounded-lg shadow-sm sticky top-24">
+                        <h2 class="text-lg font-semibold mb-3">Explore Companies</h2>
+                        
+                        <div class="mb-4">
+                            <h3 class="text-sm font-semibold text-slate-600 mb-2">Sort By</h3>
+                            <div id="sort-controls" class="flex flex-wrap gap-2">
+                                <button data-sort="rank" class="sort-btn text-xs px-3 py-1 rounded-full border border-slate-300 hover:bg-slate-100 transition-colors active-sort">Rank</button>
+                                <button data-sort="revenue" class="sort-btn text-xs px-3 py-1 rounded-full border border-slate-300 hover:bg-slate-100 transition-colors">Revenue</button>
+                                <button data-sort="assets" class="sort-btn text-xs px-3 py-1 rounded-full border border-slate-300 hover:bg-slate-100 transition-colors">Assets</button>
+                                <button data-sort="marketCap" class="sort-btn text-xs px-3 py-1 rounded-full border border-slate-300 hover:bg-slate-100 transition-colors">Market Cap</button>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <h3 class="text-sm font-semibold text-slate-600 mb-2">Filter by Business Model</h3>
+                            <div id="filter-controls" class="flex flex-wrap gap-2">
+                                <button data-filter="all" class="filter-btn text-xs px-3 py-1 rounded-full border border-slate-300 hover:bg-slate-100 transition-colors active-filter">All</button>
+                                <button data-filter="Integrated" class="filter-btn text-xs px-3 py-1 rounded-full border border-slate-300 hover:bg-slate-100 transition-colors">Integrated</button>
+                                <button data-filter="Distribution" class="filter-btn text-xs px-3 py-1 rounded-full border border-slate-300 hover:bg-slate-100 transition-colors">Distribution</button>
+                                <button data-filter="Biopharma" class="filter-btn text-xs px-3 py-1 rounded-full border border-slate-300 hover:bg-slate-100 transition-colors">Biopharma</button>
+                                <button data-filter="Provider" class="filter-btn text-xs px-3 py-1 rounded-full border border-slate-300 hover:bg-slate-100 transition-colors">Provider</button>
+                            </div>
+                        </div>
+                        
+                        <nav id="company-list" class="mt-4 border-t border-slate-200 pt-2 space-y-1"></nav>
+                    </div>
+                </aside>
+
+                <div class="w-full lg:w-2/3 xl:w-3/4">
+                    <section id="chart-section" class="bg-white p-4 sm:p-6 rounded-lg shadow-sm mb-8">
+                         <h2 id="chart-title" class="text-xl font-semibold mb-4 text-slate-900">Company Ranking by Composite Score</h2>
+                         <p id="chart-subtitle" class="text-sm text-slate-500 mb-4">Composite score is calculated from equally weighted 2023 revenue and total assets.</p>
+                        <div class="chart-container">
+                            <canvas id="mainChart"></canvas>
+                        </div>
+                    </section>
+
+                    <section id="details-section" class="bg-white p-6 sm:p-8 rounded-lg shadow-sm min-h-[400px]">
+                    </section>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const companyData = [
+            {
+                id: 1,
+                rank: 1,
+                name: 'CVS Health',
+                focus: 'Integrated Healthcare Services',
+                revenue: 357.78,
+                assets: 249.73,
+                marketCap: 80.56,
+                model: 'Integrated',
+                analysis: `CVS Health's commanding position is driven by its exceptionally high revenue from its diversified operations across retail, PBM, and insurance. Its substantial asset base supports this multi-faceted business model. The sheer scale highlights the increasing dominance of vertically integrated players who control multiple touchpoints in the healthcare journey.`
+            },
+            {
+                id: 2,
+                rank: 2,
+                name: 'McKesson Corporation',
+                focus: 'Pharmaceutical Distribution, Health IT, Medical Supplies',
+                revenue: 276.71,
+                assets: 67.32,
+                marketCap: 87.90,
+                model: 'Distribution',
+                analysis: `McKesson's high revenue underscores its indispensable role in the pharmaceutical supply chain. Its financial profile, with high revenue but a relatively smaller asset base, illustrates the high-volume, low-margin nature of distribution, where logistical efficiency is paramount. This highlights that significant financial power resides not just in drug creation but in market access.`
+            },
+            {
+                id: 3,
+                rank: 3,
+                name: 'Cencora',
+                focus: 'Pharmaceutical Distribution, Pharma Services',
+                revenue: 262.17,
+                assets: 62.56,
+                marketCap: 55.00,
+                model: 'Distribution',
+                analysis: `Cencora's substantial revenue further emphasizes the critical financial scale of pharmaceutical distribution. Its presence, along with McKesson's, underscores that these distributors form the essential backbone of the drug supply chain. Strategic expansion into higher-value services indicates a trend of diversification beyond pure logistics.`
+            },
+            {
+                id: 4,
+                rank: 4,
+                name: 'Elevance Health',
+                focus: 'Health Insurance',
+                revenue: 170.20,
+                assets: 108.93,
+                marketCap: 62.21,
+                model: 'Integrated',
+                analysis: `Elevance Health's significant revenue and asset base highlight the substantial financial footprint of major health insurers. Their revenue is driven by premiums, demonstrating how financing and managing healthcare services is a massive economic sector. The large asset base is essential for supporting insurance reserves and operational infrastructure.`
+            },
+            {
+                id: 5,
+                rank: 5,
+                name: 'Johnson & Johnson',
+                focus: 'Pharmaceuticals, Medical Devices',
+                revenue: 85.16,
+                assets: 167.56,
+                marketCap: 403.00,
+                model: 'Biopharma',
+                analysis: `Johnson & Johnson's high market capitalization, far exceeding its revenue and assets, underscores the market's premium on intangible assets like intellectual property, a robust drug pipeline, and brand equity. This valuation is common for innovation-driven pharmaceutical and MedTech companies where future earnings potential is a key driver.`
+            },
+            {
+                id: 6,
+                rank: 6,
+                name: 'Walgreens Boots Alliance',
+                focus: 'Retail Pharmacy, Pharmaceutical Wholesale',
+                revenue: 139.10,
+                assets: 96.63,
+                marketCap: 10.23,
+                model: 'Distribution',
+                analysis: `Walgreens' high revenue reflects its extensive retail and wholesale distribution footprint. The notable difference between its large revenue/asset base and its much lower market capitalization highlights the competitive pressures and thinner margins of the retail pharmacy sector compared to biopharmaceutical innovators.`
+            },
+            {
+                id: 7,
+                rank: 7,
+                name: 'AbbVie',
+                focus: 'Biopharmaceuticals',
+                revenue: 54.32,
+                assets: 134.71,
+                marketCap: 345.00,
+                model: 'Biopharma',
+                analysis: `AbbVie's financial structure, with a market capitalization far exceeding its tangible assets, illustrates the profound impact of intellectual property and R&D success in the biopharmaceutical sector. The market's valuation is heavily influenced by anticipated future earnings from its portfolio of patented, high-margin drugs.`
+            },
+            {
+                id: 8,
+                rank: 8,
+                name: 'AstraZeneca',
+                focus: 'Pharmaceuticals',
+                revenue: 45.81,
+                assets: 101.12,
+                marketCap: 229.00,
+                model: 'Biopharma',
+                analysis: `AstraZeneca's high market capitalization relative to its assets reflects strong market confidence in its innovative pipeline and future growth, particularly in high-growth areas like oncology. This demonstrates that in the biopharma sector, the ability to consistently bring new, high-value medicines to market is a primary determinant of a company's worth.`
+            },
+            {
+                id: 9,
+                rank: 9,
+                name: 'Novartis',
+                focus: 'Pharmaceuticals, Eye Care, Generics, Vaccines',
+                revenue: 45.44,
+                assets: 99.95,
+                marketCap: 219.00,
+                model: 'Biopharma',
+                analysis: `Novartis's high market cap emphasizes the value of its innovation capabilities. The strategic spin-off of its generics division to focus on higher-margin innovative medicines illustrates a broader industry trend towards specialization to drive growth and profitability, reinforcing that future success is tied to scientific breakthroughs.`
+            },
+            {
+                id: 10,
+                rank: 10,
+                name: 'HCA Healthcare',
+                focus: 'Healthcare Providers (Hospitals, Clinics)',
+                revenue: 64.97,
+                assets: 58.36,
+                marketCap: 85.67,
+                model: 'Provider',
+                analysis: `HCA's inclusion in the top 10 shows that financial leadership also extends to large-scale healthcare service providers. Its financial strength comes from the operational efficiency and economies of scale of its vast, integrated network of hospitals and care sites, demonstrating that effective management of patient care delivery generates substantial financial scale.`
+            }
+        ];
+
+        let chart;
+        let currentSort = 'rank';
+        let currentFilter = 'all';
+        let selectedCompanyId = null;
+
+        const detailsSection = document.getElementById('details-section');
+        const companyListEl = document.getElementById('company-list');
+        const sortControls = document.getElementById('sort-controls');
+        const filterControls = document.getElementById('filter-controls');
+        const chartTitleEl = document.getElementById('chart-title');
+        const chartSubtitleEl = document.getElementById('chart-subtitle');
+
+        const initialContent = {
+            title: 'Exploring the Healthcare Titans',
+            content: `
+                <p class="text-slate-600 mb-4">This interactive dashboard provides a financial snapshot of the world's top 10 healthcare companies, based on a combined analysis of their 2023 revenue and total assets. Select a company from the list or the chart to dive into its specific profile.</p>
+                <h3 class="text-lg font-semibold text-slate-800 mt-6 mb-3">Key Industry Trends Revealed:</h3>
+                <ul class="space-y-4">
+                    <li class="flex items-start">
+                        <span class="text-sky-500 mr-3 mt-1">&#10003;</span>
+                        <div>
+                            <h4 class="font-semibold">The Scale of Distribution</h4>
+                            <p class="text-slate-600 text-sm">Companies like McKesson and Cencora showcase immense revenues, highlighting their critical role as the logistical backbone of the pharmaceutical supply chain. Their value is in volume and efficiency.</p>
+                        </div>
+                    </li>
+                    <li class="flex items-start">
+                        <span class="text-sky-500 mr-3 mt-1">&#10003;</span>
+                        <div>
+                            <h4 class="font-semibold">The Power of Integration</h4>
+                            <p class="text-slate-600 text-sm">Giants like CVS Health demonstrate the financial dominance achieved by controlling multiple parts of the healthcare journey, from insurance to pharmacy services, leading to massive revenue streams.</p>
+                        </div>
+                    </li>
+                    <li class="flex items-start">
+                        <span class="text-sky-500 mr-3 mt-1">&#10003;</span>
+                        <div>
+                            <h4 class="font-semibold">The Premium on Innovation</h4>
+                            <p class="text-slate-600 text-sm">Biopharma leaders like Johnson & Johnson and AbbVie have market capitalizations that far exceed their physical assets, reflecting the high value the market places on intellectual property and future drug pipelines.</p>
+                        </div>
+                    </li>
+                </ul>
+            `
+        };
+
+        function renderCompanyList(data) {
+            companyListEl.innerHTML = data.map(company => `
+                <a href="#" class="nav-item block px-4 py-2 rounded-md text-sm transition-colors ${selectedCompanyId === company.id ? 'active' : ''}" data-id="${company.id}">
+                    <div class="flex justify-between items-center">
+                        <span class="font-medium">${company.rank}. ${company.name}</span>
+                        <span class="text-xs text-slate-500">${company.model}</span>
+                    </div>
+                </a>
+            `).join('');
+        }
+
+        function renderDetails(company) {
+            if (!company) {
+                detailsSection.innerHTML = `
+                    <h2 class="text-2xl font-bold text-slate-900 mb-4">${initialContent.title}</h2>
+                    ${initialContent.content}
+                `;
+                return;
+            }
+
+            detailsSection.innerHTML = `
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-900">${company.name}</h2>
+                        <p class="text-slate-500">${company.focus}</p>
+                    </div>
+                    <span class="text-2xl font-bold text-slate-400">#${company.rank}</span>
+                </div>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 my-6">
+                    <div class="bg-slate-100 p-4 rounded-lg">
+                        <p class="text-sm text-slate-500">2023 Revenue</p>
+                        <p class="text-2xl font-semibold text-slate-800">$${company.revenue.toFixed(2)}B</p>
+                    </div>
+                    <div class="bg-slate-100 p-4 rounded-lg">
+                        <p class="text-sm text-slate-500">2023 Total Assets</p>
+                        <p class="text-2xl font-semibold text-slate-800">$${company.assets.toFixed(2)}B</p>
+                    </div>
+                    <div class="bg-slate-100 p-4 rounded-lg">
+                        <p class="text-sm text-slate-500">Market Capitalization</p>
+                        <p class="text-2xl font-semibold text-slate-800">$${company.marketCap.toFixed(2)}B</p>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="text-lg font-semibold text-slate-800 mb-2">Financial Analysis</h3>
+                    <p class="text-slate-600 leading-relaxed">${company.analysis}</p>
+                </div>
+            `;
+        }
+
+        function updateChart(data) {
+            const ctx = document.getElementById('mainChart').getContext('2d');
+            
+            const sortKeyMap = {
+                rank: { title: 'Company Ranking by Composite Score', subtitle: 'Composite score is calculated from equally weighted 2023 revenue and total assets.', unit: '' },
+                revenue: { title: 'Company Revenue (2023)', subtitle: 'Total sales and other income generated.', unit: 'B' },
+                assets: { title: 'Company Total Assets (2023)', subtitle: 'Total economic resources owned by the company.', unit: 'B' },
+                marketCap: { title: 'Company Market Capitalization', subtitle: 'Estimated worth of assets based on stock market valuation.', unit: 'B' }
+            };
+
+            const currentSortInfo = sortKeyMap[currentSort];
+            chartTitleEl.textContent = currentSortInfo.title;
+            chartSubtitleEl.textContent = currentSortInfo.subtitle;
+
+            const chartData = {
+                labels: data.map(c => c.name),
+                datasets: [{
+                    label: currentSort.charAt(0).toUpperCase() + currentSort.slice(1),
+                    data: data.map(c => c[currentSort]),
+                    backgroundColor: data.map(c => selectedCompanyId === c.id ? '#1e293b' : '#94a3b8'),
+                    borderColor: data.map(c => selectedCompanyId === c.id ? '#1e293b' : '#94a3b8'),
+                    borderWidth: 1,
+                    borderRadius: 4,
+                }]
+            };
+
+            if (chart) {
+                chart.data = chartData;
+                chart.options.scales.x.title.text = currentSort === 'rank' ? 'Composite Score (Lower is better)' : `Value in Billions (USD)`;
+                chart.update();
+            } else {
+                chart = new Chart(ctx, {
+                    type: 'bar',
+                    data: chartData,
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        let label = context.dataset.label || '';
+                                        if (label) {
+                                            label += ': ';
+                                        }
+                                        if (context.parsed.x !== null) {
+                                            if (currentSort === 'rank') {
+                                                label += `#${context.parsed.x}`;
+                                            } else {
+                                                label += `$${context.parsed.x.toFixed(2)}B`;
+                                            }
+                                        }
+                                        return label;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    font: {
+                                        size: 12
+                                    }
+                                }
+                            },
+                            x: {
+                                beginAtZero: true,
+                                title: {
+                                    display: true,
+                                    text: currentSort === 'rank' ? 'Composite Score (Lower is better)' : `Value in Billions (USD)`,
+                                    font: {
+                                        size: 12
+                                    }
+                                }
+                            }
+                        },
+                        onClick: (event, elements) => {
+                            if (elements.length > 0) {
+                                const clickedIndex = elements[0].index;
+                                const filteredData = getFilteredAndSortedData();
+                                const clickedCompany = filteredData[clickedIndex];
+                                handleSelection(clickedCompany.id);
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        function getFilteredAndSortedData() {
+            let data = [...companyData];
+
+            if (currentFilter !== 'all') {
+                data = data.filter(c => c.model === currentFilter);
+            }
+
+            data.sort((a, b) => {
+                if (currentSort === 'rank') {
+                    return a.rank - b.rank;
+                }
+                return b[currentSort] - a[currentSort];
+            });
+
+            return data;
+        }
+
+        function refreshUI() {
+            const data = getFilteredAndSortedData();
+            renderCompanyList(data);
+            updateChart(data);
+            const companyToDisplay = companyData.find(c => c.id === selectedCompanyId);
+            renderDetails(companyToDisplay);
+        }
+
+        function handleSelection(id) {
+            if (selectedCompanyId === id) {
+                selectedCompanyId = null;
+            } else {
+                selectedCompanyId = id;
+            }
+            refreshUI();
+        }
+
+        sortControls.addEventListener('click', (e) => {
+            if (e.target.classList.contains('sort-btn')) {
+                currentSort = e.target.dataset.sort;
+                document.querySelectorAll('.sort-btn').forEach(btn => btn.classList.remove('active-sort'));
+                e.target.classList.add('active-sort');
+                refreshUI();
+            }
+        });
+
+        filterControls.addEventListener('click', (e) => {
+            if (e.target.classList.contains('filter-btn')) {
+                currentFilter = e.target.dataset.filter;
+                document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active-filter'));
+                e.target.classList.add('active-filter');
+                selectedCompanyId = null; 
+                refreshUI();
+            }
+        });
+
+        companyListEl.addEventListener('click', (e) => {
+            e.preventDefault();
+            const navItem = e.target.closest('.nav-item');
+            if (navItem) {
+                const id = parseInt(navItem.dataset.id);
+                handleSelection(id);
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            refreshUI();
+        });
+    </script>
+</body>
+</html>
